@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ATS Resume Scanner — Visualizer</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0f;--surface:#12121a;--surface2:#1a1a26;--border:#2a2a3a;
+  --text:#e8e8f0;--text2:#9898a8;--accent:#5b8def;--accent2:#4ecdc4;
+  --danger:#ff6b6b;--warn:#ffd93d;--success:#6bcb77;
+}
+body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,-apple-system,sans-serif;min-height:100vh;overflow-x:hidden}
+#app{max-width:960px;margin:0 auto;padding:16px}
+header{text-align:center;padding:24px 0 16px;border-bottom:1px solid var(--border);margin-bottom:20px}
+header h1{font-size:1.6rem;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:-0.02em}
+header p{color:var(--text2);font-size:0.85rem;margin-top:6px}
+.mode-tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.mode-tab{padding:8px 16px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text2);cursor:pointer;font-size:0.8rem;font-weight:500;transition:all .2s}
+.mode-tab:hover{border-color:var(--accent);color:var(--text)}
+.mode-tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+#canvas-wrap{position:relative;border-radius:12px;overflow:hidden;background:var(--surface);border:1px solid var(--border)}
+canvas{display:block;width:100%;height:auto}
+.input-section{margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+.input-section label{display:block;font-size:0.8rem;color:var(--text2);margin-bottom:8px;font-weight:500}
+textarea{width:100%;min-height:140px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:12px;font-size:0.85rem;font-family:inherit;resize:vertical;line-height:1.6}
+textarea:focus{outline:none;border-color:var(--accent)}
+.btn-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{padding:10px 20px;border-radius:8px;border:none;font-size:0.85rem;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{filter:brightness(1.15)}
+.btn-secondary{background:var(--surface2);color:var(--text2);border:1px solid var(--border)}
+.btn-secondary:hover{border-color:var(--accent);color:var(--text)}
+.score-card{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:16px}
+.sc{background:var(--surface2);border-radius:8px;padding:12px;border:1px solid var(--border)}
+.sc .label{font-size:0.7rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em}
+.sc .value{font-size:1.4rem;font-weight:700;margin-top:4px}
+.sc .bar{height:4px;border-radius:2px;background:var(--border);margin-top:6px;overflow:hidden}
+.sc .bar-fill{height:100%;border-radius:2px;transition:width .8s cubic-bezier(.25,.8,.25,1)}
+footer{text-align:center;padding:20px 0;color:var(--text2);font-size:0.75rem}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>ATS Resume Scanner Visualizer</h1>
+    <p>See how an Applicant Tracking System reads your resume — powered by particle parsing & real-time scoring</p>
+  </header>
+
+  <div class="mode-tabs">
+    <button class="mode-tab active" data-mode="overview">Overview</button>
+    <button class="mode-tab" data-mode="scanning">Live Scan</button>
+    <button class="mode-tab" data-mode="radar">Skills Radar</button>
+    <button class="mode-tab" data-mode="keywords">Keyword Map</button>
+  </div>
+
+  <div id="canvas-wrap">
+    <canvas id="c" width="1200" height="600"></canvas>
+  </div>
+
+  <div class="input-section">
+    <label>Enter or paste your resume text below</label>
+    <textarea id="resume" placeholder="Paste your resume or cover letter here...&#10;&#10;Try: 'Experienced software engineer with 5 years in Python, JavaScript, and React. Led team of 8 developers to deliver cloud-native microservices on AWS. Skilled in Docker, Kubernetes, CI/CD pipelines, and Agile methodology.'"></textarea>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btnScan">🔍 Scan Resume</button>
+      <button class="btn btn-secondary" id="btnSample">📄 Load Sample</button>
+      <button class="btn btn-secondary" id="btnClear">🗑️ Clear</button>
+    </div>
+  </div>
+
+  <div class="score-card" id="scoreCard" style="display:none">
+    <div class="sc"><div class="label">Overall Score</div><div class="value" id="v1">—</div><div class="bar"><div class="bar-fill" id="b1" style="width:0"></div></div></div>
+    <div class="sc"><div class="label">Keywords Found</div><div class="value" id="v2">—</div><div class="bar"><div class="bar-fill" id="b2" style="width:0"></div></div></div>
+    <div class="sc"><div class="label">ATS Readable</div><div class="value" id="v3">—</div><div class="bar"><div class="bar-fill" id="b3" style="width:0"></div></div></div>
+    <div class="sc"><div class="label">Skill Match</div><div class="value" id="v4">—</div><div class="bar"><div class="bar-fill" id="b4" style="width:0"></div></div></div>
+  </div>
+
+  <footer>ATS Resume Scanner Visualizer · Built for HackerRank's open-source ATS · 2026</footer>
+</div>
+
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const W=1200,H=600;
+let currentMode='overview';
+let resumeText='';
+let particles=[];
+let scanProgress=0;
+let scanActive=false;
+let animTime=0;
+let keywordResults=[];
+let radarData=[];
+let stars=[];
+let seed=42;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const rng=mulberry32(12345);
+
+// Init stars
+for(let i=0;i<200;i++){stars.push({x:rng()*W,y:rng()*H,s:rng()*1.5+0.3,b:rng()*0.3+0.05})}
+
+// Keyword database (tech/ATS-relevant)
+const KEYWORDS={
+  programming:['python','javascript','java','c++','c#','rust','go','typescript','ruby','swift','kotlin','scala','php','r','perl'],
+  frameworks:['react','angular','vue','node','django','flask','spring','express','rails','next','svelte','laravel'],
+  cloud:['aws','azure','gcp','google cloud','amazon web services','terraform','ansible','docker','kubernetes','serverless'],
+  concepts:['agile','scrum','ci/cd','ci cd','devops','microservices','rest','api','sql','nosql','git','linux','unix','grpc','websocket'],
+  soft:['leadership','team','management','communication','problem solving','collaboration','mentoring','cross-functional'],
+  degrees:['bachelor','master','phd','bs','ms','ph.d.','m.s.','b.s.','degree','education','university','college'],
+  experience:['years','senior','junior','lead','principal','staff','architect','manager','director','vp','cto','intern','entry']
+};
+
+// Analyze resume
+function analyze(text){
+  const lower=text.toLowerCase();
+  const words=lower.split(/\s+/);
+  const found={};let total=0;
+  for(const[cat,kws]of Object.entries(KEYWORDS)){
+    const f=kws.filter(k=>lower.includes(k.toLowerCase()));
+    if(f.length){found[cat]=f;total+=f.length}
+  }
+  // Overall score: weighted combination
+  const catCounts=Object.keys(found).length;
+  const keywordRatio=Math.min(total/Math.max(words.length,1)*8,1);
+  const lengthScore=Math.min(Math.max(text.length/500,0),1)*0.8+Math.min(text.length>200?0.2:0,0.2);
+  const overall=Math.min((catCounts/6*0.3+keywordRatio*0.35+lengthScore*0.35)*100,100);
+  // Radar data: per-category match
+  radarData=Object.entries(KEYWORDS).map(([cat,kws])=>{
+    const f=kws.filter(k=>lower.includes(k.toLowerCase()));
+    return{name:cat.charAt(0).toUpperCase()+cat.slice(1),value:f.length/Math.max(kws.length*0.3,1)*100};
+  });
+  // Keyword results with positions
+  keywordResults=[];
+  for(const[cat,kws]of Object.entries(KEYWORDS)){
+    for(const kw of kws){
+      const idx=lower.indexOf(kw);
+      if(idx>=0){
+        const color=cat==='programming'?'#5b8def':cat==='frameworks'?'#4ecdc4':cat==='cloud'?'#ffd93d':cat==='concepts'?'#ff9f43':cat==='soft'?'#6bcb77':'#c084fc';
+        keywordResults.push({word:kw,category:cat,position:idx,color});
+      }
+    }
+  }
+  return{overall:Math.round(overall),totalFound:total,categories:catCounts,ratio:Math.round(keywordRatio*100),lengthScore:Math.round(lengthScore*100)};
+}
+
+// Particle class
+class Particle{
+  constructor(){this.reset()}
+  reset(){
+    this.x=rng()*W;this.y=rng()*H;
+    this.vx=(rng()-0.5)*0.3;this.vy=(rng()-0.5)*0.3;
+    this.size=rng()*2+0.5;this.alpha=rng()*0.4+0.1;
+    this.color=rng()>0.5?'#5b8def':'#4ecdc4';
+    this.life=1;
+  }
+  update(){
+    this.x+=this.vx;this.y+=this.vy;
+    if(this.x<0||this.x>W||this.y<0||this.y>H)this.reset();
+  }
+  draw(ctx){
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+    ctx.fillStyle=this.color;
+    ctx.globalAlpha=this.alpha;
+    ctx.fill();
+    ctx.globalAlpha=1;
+  }
+}
+for(let i=0;i<80;i++)particles.push(new Particle());
+
+function drawStars(){
+  stars.forEach(s=>{
+    ctx.beginPath();ctx.arc(s.x,s.y,s.s,0,Math.PI*2);
+    ctx.fillStyle=`rgba(200,210,255,${s.b+Math.sin(animTime*0.5+s.x)*0.02})`;
+    ctx.fill();
+  });
+}
+
+function drawOverview(){
+  // Grid background
+  ctx.strokeStyle='rgba(42,42,58,0.3)';ctx.lineWidth=0.5;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+
+  // Central document shape
+  const cx=W/2,cy=H/2;
+  const docW=320,docH=380;
+
+  // Glow
+  const grd=ctx.createRadialGradient(cx,cy,50,cx,cy,250);
+  grd.addColorStop(0,'rgba(91,141,239,0.08)');
+  grd.addColorStop(1,'transparent');
+  ctx.fillStyle=grd;ctx.fillRect(0,0,W,H);
+
+  // Document card
+  ctx.fillStyle='rgba(18,18,26,0.9)';
+  ctx.strokeStyle='rgba(91,141,239,0.3)';ctx.lineWidth=1.5;
+  roundRect(ctx,cx-docW/2,cy-docH/2,docW,docH,12);
+  ctx.fill();ctx.stroke();
+
+  // Scanning line
+  if(scanActive){
+    const scanY=cy-docH/2+(docH*scanProgress);
+    const scanGrd=ctx.createLinearGradient(cx-docW/2,scanY-30,cx-docW/2,scanY+30);
+    scanGrd.addColorStop(0,'transparent');
+    scanGrd.addColorStop(0.5,'rgba(78,205,196,0.3)');
+    scanGrd.addColorStop(1,'transparent');
+    ctx.fillStyle=scanGrd;
+    ctx.fillRect(cx-docW/2,scanY-30,docW,60);
+    ctx.strokeStyle='#4ecdc4';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(cx-docW/2,scanY);ctx.lineTo(cx+docW/2,scanY);ctx.stroke();
+  }
+
+  // Simulated text lines
+  ctx.fillStyle='rgba(152,152,168,0.6)';
+  const lineH=14,startY=cy-docH/2+40;
+  for(let i=0;i<22;i++){
+    const y=startY+i*lineH;
+    if(y>cy+docH/2-20)break;
+    const progress=scanActive?Math.max(0,Math.min(1,(scanY-y)/docH+0.5)):1;
+    const w=docW-80-rng()*40;
+    ctx.globalAlpha=scanActive&&scanY<y?0.15:0.6;
+    ctx.fillRect(cx-docW/2+40,y,w,3);
+  }
+  ctx.globalAlpha=1;
+
+  // Title
+  ctx.fillStyle='#e8e8f0';ctx.font='bold 16px Inter,sans-serif';ctx.textAlign='center';
+  ctx.fillText('Your Resume',cx,cy-docH/2-20);
+
+  // Side panels
+  if(keywordResults.length){
+    // Left panel: keyword counts
+    ctx.textAlign='left';ctx.font='12px Inter,sans-serif';
+    const cats={};
+    keywordResults.forEach(k=>{cats[k.category]=(cats[k.category]||0)+1});
+    let ly=cy-docH/2+20;
+    for(const[cat,count]of Object.entries(cats)){
+      const labels={programming:'💻 Code',frameworks:'🧩 Frameworks',cloud:'☁️ Cloud',concepts:'⚙️ Concepts',soft:'🤝 Soft Skills',degrees:'🎓 Education',experience:'💼 Experience'};
+      ctx.fillStyle=cat==='programming'?'#5b8def':cat==='frameworks'?'#4ecdc4':cat==='cloud'?'#ffd93d':cat==='concepts'?'#ff9f43':cat==='soft'?'#6bcb77':'#c084fc';
+      ctx.fillText(`${labels[cat]||cat}`,cx-docW/2-140,ly);
+      ctx.fillStyle='#e8e8f0';
+      ctx.fillText(`${count} found`,cx-docW/2-140,ly+16);
+      ly+=36;
+    }
+  }
+
+  // Right panel: tips
+  ctx.textAlign='right';ctx.font='12px Inter,sans-serif';
+  const tips=['Use standard section headings','Include relevant keywords','Quantify achievements','Keep format clean','Match job description','Avoid tables/graphics'];
+  let ry=cy-docH/2+20;
+  tips.forEach((t,i)=>{
+    ctx.fillStyle=i<2?'#6bcb77':'#9898a8';
+    ctx.fillText(`✦ ${t}`,cx+docW/2+140,ry+i*18);
+  });
+
+  // Draw particles
+  particles.forEach(p=>{p.update();p.draw(ctx)});
+}
+
+function drawScanning(){
+  // Dark background
+  ctx.fillStyle='#0a0a0f';ctx.fillRect(0,0,W,H);
+  drawStars();
+
+  // Main scanning area
+  const areaX=100,areaY=80,areaW=1000,areaH=440;
+
+  ctx.fillStyle='rgba(18,18,26,0.8)';
+  ctx.strokeStyle='rgba(42,42,58,0.5)';ctx.lineWidth=1;
+  roundRect(ctx,areaX,areaY,areaW,areaH,8);
+  ctx.fill();ctx.stroke();
+
+  // Text display
+  ctx.font='13px monospace';ctx.fillStyle='#9898a8';
+  const lines=resumeText.split('\n').filter(l=>l.trim());
+  const displayLines=lines.slice(0,15);
+  displayLines.forEach((line,i)=>{
+    const y=areaY+30+i*26;
+    if(y>areaY+areaH-20)return;
+
+    // Check if line is scanned
+    const scanned=scanActive?scanProgress>0.02*(i+1):true;
+
+    // Highlight keywords in line
+    let tx=areaX+30;
+    const words2=line.trim().split(/\s+/);
+    words2.forEach(w=>{
+      const clean=w.replace(/[^a-zA-Z0-9\-_]/g,'').toLowerCase();
+      const matched=keywordResults.find(k=>k.word===clean);
+      if(matched&&scanned){
+        ctx.fillStyle=matched.color;
+        ctx.globalAlpha=0.9;
+      }else if(scanned){
+        ctx.fillStyle='#585868';ctx.globalAlpha=0.5;
+      }else{
+        ctx.fillStyle='#2a2a3a';ctx.globalAlpha=0.3;
+      }
+      ctx.fillText(clean,tx,y);
+      tx+=ctx.measureText(clean).width+7;
+    });
+    ctx.globalAlpha=1;
+  });
+
+  // Scan beam
+  if(scanActive){
+    const beamY=areaY+30+(areaH-60)*Math.min(scanProgress*1.5,1);
+    const beamGrd=ctx.createLinearGradient(areaX,beamY-40,areaX,beamY+40);
+    beamGrd.addColorStop(0,'transparent');
+    beamGrd.addColorStop(0.4,'rgba(78,205,196,0.05)');
+    beamGrd.addColorStop(0.5,'rgba(78,205,196,0.15)');
+    beamGrd.addColorStop(1,'transparent');
+    ctx.fillStyle=beamGrd;
+    ctx.fillRect(areaX,beamY-40,areaW,80);
+    ctx.strokeStyle='#4ecdc4';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(areaX+10,beamY);ctx.lineTo(areaX+areaW-10,beamY);ctx.stroke();
+  }
+
+  // Progress bar
+  ctx.fillStyle='rgba(42,42,58,0.8)';
+  ctx.fillRect(areaX,areaY+areaH+12,areaW,6);
+  ctx.fillStyle='#5b8def';
+  ctx.fillRect(areaX,areaY+areaH+12,areaW*Math.min(scanProgress,1),6);
+
+  // Title
+  ctx.fillStyle='#e8e8f0';ctx.font='bold 14px Inter,sans-serif';ctx.textAlign='left';
+  ctx.fillText('Live ATS Scan',areaX,areaY-15);
+}
+
+function drawRadar(){
+  ctx.fillStyle='#0a0a0f';ctx.fillRect(0,0,W,H);
+  drawStars();
+
+  const cx=W/2,cy=H/2+20;
+  const labels=['Programming','Frameworks','Cloud','Concepts','Soft Skills','Degrees','Experience'];
+  const colors=['#5b8def','#4ecdc4','#ffd93d','#ff9f43','#6bcb77','#c084fc','#f472b6'];
+  const n=labels.length;
+  const maxR=Math.min(200,W/6,H/3.5);
+
+  // Title
+  ctx.fillStyle='#e8e8f0';ctx.font='bold 16px Inter,sans-serif';ctx.textAlign='center';
+  ctx.fillText('Skills Radar Analysis',cx,50);
+
+  // Draw radar rings
+  for(let r=1;r<=4;r++){
+    const radius=maxR*r/4;
+    ctx.beginPath();
+    for(let i=0;i<=n;i++){
+      const angle=(i/n)*Math.PI*2-Math.PI/2;
+      const x=cx+Math.cos(angle)*radius;
+      const y=cy+Math.sin(angle)*radius;
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle='rgba(42,42,58,0.5)';ctx.lineWidth=0.5;ctx.stroke();
+  }
+
+  // Radar axes
+  for(let i=0;i<n;i++){
+    const angle=(i/n)*Math.PI*2-Math.PI/2;
+    ctx.beginPath();ctx.moveTo(cx,cy);
+    ctx.lineTo(cx+Math.cos(angle)*maxR,cy+Math.sin(angle)*maxR);
+    ctx.strokeStyle='rgba(42,42,58,0.3)';ctx.lineWidth=0.5;ctx.stroke();
+  }
+
+  // Data polygon
+  if(radarData.length){
+    ctx.beginPath();
+    radarData.forEach((d,i)=>{
+      const angle=(i/n)*Math.PI*2-Math.PI/2;
+      const r=maxR*Math.min(d.value/100,1);
+      const x=cx+Math.cos(angle)*r;
+      const y=cy+Math.sin(angle)*r;
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    });
+    ctx.closePath();
+    ctx.fillStyle='rgba(91,141,239,0.2)';ctx.fill();
+    ctx.strokeStyle='rgba(91,141,239,0.8)';ctx.lineWidth=2;ctx.stroke();
+
+    // Data points
+    radarData.forEach((d,i)=>{
+      const angle=(i/n)*Math.PI*2-Math.PI/2;
+      const r=maxR*Math.min(d.value/100,1);
+      const x=cx+Math.cos(angle)*r;
+      const y=cy+Math.sin(angle)*r;
+      ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);
+      ctx.fillStyle=colors[i];ctx.fill();
+      ctx.strokeStyle='#0a0a0f';ctx.lineWidth=2;ctx.stroke();
+    });
+  }
+
+  // Labels
+  ctx.font='11px Inter,sans-serif';ctx.textAlign='center';
+  labels.forEach((l,i)=>{
+    const angle=(i/n)*Math.PI*2-Math.PI/2;
+    const lx=cx+Math.cos(angle)*(maxR+25);
+    const ly=cy+Math.sin(angle)*(maxR+25);
+    ctx.fillStyle=colors[i];
+    ctx.fillText(l,lx,ly);
+  });
+
+  // Scale labels
+  ctx.fillStyle='#585868';ctx.font='10px Inter,sans-serif';
+  [25,50,75,100].forEach(v=>{
+    ctx.fillText(v+'%',cx+maxR*v/400-10,cy-3);
+  });
+
+  particles.forEach(p=>{p.update();p.draw(ctx)});
+}
+
+function drawKeywords(){
+  ctx.fillStyle='#0a0a0f';ctx.fillRect(0,0,W,H);
+  drawStars();
+
+  ctx.fillStyle='#e8e8f0';ctx.font='bold 16px Inter,sans-serif';ctx.textAlign='center';
+  ctx.fillText('Keyword Detection Map',W/2,50);
+
+  if(keywordResults.length===0){
+    ctx.fillStyle='#9898a8';ctx.font='14px Inter,sans-serif';ctx.textAlign='center';
+    ctx.fillText('Scan a resume to see keyword detection',W/2,H/2);
+    return;
+  }
+
+  // Force-directed-like layout for keywords
+  const cols=5;const startX=100;const startY=90;
+  const cellW=(W-200)/cols;const cellH=35;
+
+  const catLabels={programming:'💻 Code',frameworks:'🧩 Frameworks',cloud:'☁️ Cloud',concepts:'⚙️ Concepts',soft:'🤝 Soft Skills',degrees:'🎓 Education',experience:'💼 Experience'};
+  const catColors={programming:'#5b8def',frameworks:'#4ecdc4',cloud:'#ffd93d',concepts:'#ff9f43',soft:'#6bcb77',degrees:'#c084fc',experience:'#f472b6'};
+
+  const cats2={};
+  keywordResults.forEach(k=>{
+    if(!cats2[k.category])cats2[k.category]=[];
+    cats2[k.category].push(k);
+  });
+
+  let ci=0;
+  for(const[cat,kws]of Object.entries(cats2)){
+    const col=ci%cols;const row=Math.floor(ci/cols);
+    const cx2=startX+col*cellW+cellW/2;
+    const cy2=startY+row*cellH+cellH/2;
+
+    // Category header
+    ctx.fillStyle=catColors[cat]||'#585868';
+    ctx.font='bold 11px Inter,sans-serif';ctx.textAlign='center';
+    ctx.fillText(catLabels[cat]||cat,cx2,cy2-cellH/2-4);
+
+    // Keyword pills
+    ctx.font='11px monospace';
+    kws.forEach((kw,i)=>{
+      const x=cx2-kw.word.length*4-i*50;
+      const pillW=kw.word.length*7+16;
+      const pillH=22;
+      const py=cy2-cellH/2+6;
+
+      ctx.fillStyle=catColors[cat]+'33';
+      ctx.strokeStyle=catColors[cat];
+      ctx.lineWidth=1;
+      roundRect(ctx,x-pillW/2,py,pillW,pillH,4);
+      ctx.fill();ctx.stroke();
+
+      ctx.fillStyle=catColors[cat];
+      ctx.font='10px monospace';ctx.textAlign='center';
+      ctx.fillText(kw.word,x,py+15);
+    });
+    ci++;
+  }
+
+  // Particle effects on keywords
+  particles.forEach(p=>{p.update();p.draw(ctx)});
+}
+
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+function render(){
+  animTime+=0.016;
+  ctx.clearRect(0,0,W,H);
+
+  if(currentMode==='overview')drawOverview();
+  else if(currentMode==='scanning')drawScanning();
+  else if(currentMode==='radar')drawRadar();
+  else if(currentMode==='keywords')drawKeywords();
+
+  requestAnimationFrame(render);
+}
+
+// Scan animation
+let scanAnim=null;
+function startScan(){
+  if(!resumeText.trim()){
+    alert('Please enter or paste resume text first.');return;
+  }
+  scanActive=true;scanProgress=0;
+  keywordResults=[];radarData=[];
+  const result=analyze(resumeText);
+  updateScoreCard(result);
+
+  if(scanAnim)cancelAnimationFrame(scanAnim);
+  function step(t){
+    scanProgress+=0.008;
+    if(scanProgress>=1){scanProgress=1;scanActive=false;scanAnim=null;return}
+    scanAnim=requestAnimationFrame(step);
+  }
+  scanAnim=requestAnimationFrame(step);
+}
+
+function updateScoreCard(r){
+  document.getElementById('scoreCard').style.display='grid';
+  document.getElementById('v1').textContent=r.overall+'%';
+  document.getElementById('v1').style.color=r.overall>=70?'#6bcb77':r.overall>=40?'#ffd93d':'#ff6b6b';
+  document.getElementById('b1').style.background=r.overall>=70?'#6bcb77':r.overall>=40?'#ffd93d':'#ff6b6b';
+  setTimeout(()=>{document.getElementById('b1').style.width=r.overall+'%'},50);
+
+  document.getElementById('v2').textContent=r.totalFound;
+  document.getElementById('b2').style.background='#5b8def';
+  setTimeout(()=>{document.getElementById('b2').style.width=Math.min(r.totalFound*5,100)+'%'},50);
+
+  document.getElementById('v3').textContent=r.ratio+'%';
+  document.getElementById('b3').style.background='#4ecdc4';
+  setTimeout(()=>{document.getElementById('b3').style.width=r.ratio+'%'},50);
+
+  document.getElementById('v4').textContent=r.categories+'/6';
+  document.getElementById('b4').style.background='#ffd93d';
+  setTimeout(()=>{document.getElementById('b4').style.width=(r.categories/6*100)+'%'},50);
+}
+
+// Event listeners
+document.querySelectorAll('.mode-tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.mode-tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    currentMode=tab.dataset.mode;
+  });
+});
+
+document.getElementById('btnScan').addEventListener('click',startScan);
+document.getElementById('btnClear').addEventListener('click',()=>{
+  resumeText='';document.getElementById('resume').value='';
+  document.getElementById('scoreCard').style.display='none';
+  scanActive=false;scanProgress=0;
+  keywordResults=[];radarData=[];
+});
+document.getElementById('btnSample').addEventListener('click',()=>{
+  document.getElementById('resume').value=`Senior Software Engineer
+5+ years of experience building scalable web applications using Python, JavaScript, and React.
+
+Experience:
+- Led a team of 8 developers to deliver cloud-native microservices on AWS
+- Designed and implemented CI/CD pipelines using Docker and Kubernetes
+- Built RESTful APIs serving 10M+ requests per day
+- Improved system performance by 40% through optimization
+
+Skills:
+- Languages: Python, JavaScript, TypeScript, Go, Rust
+- Frameworks: React, Django, FastAPI, Node.js, Express
+- Cloud: AWS (EC2, S3, Lambda, ECS), Terraform, Docker, Kubernetes
+- Databases: PostgreSQL, MongoDB, Redis, Elasticsearch
+- Tools: Git, Jenkins, Grafana, Prometheus, Agile/Scrum
+- Soft Skills: Leadership, cross-functional collaboration, mentoring
+
+Education:
+- B.S. Computer Science, Stanford University
+- AWS Solutions Architect Certification`;
+  resumeText=document.getElementById('resume').value;
+});
+
+// Touch support
+let touchStartX=0;
+canvas.addEventListener('touchstart',e=>{touchStartX=e.touches[0].clientX},{passive:true});
+canvas.addEventListener('touchend',e=>{
+  const dx=e.changedTouches[0].clientX-touchStartX;
+  const modes=['overview','scanning','radar','keywords'];
+  const cur=modes.indexOf(currentMode);
+  if(dx<-50&&cur<modes.length-1){currentMode=modes[cur+1];updateTabs()}
+  if(dx>50&&cur>0){currentMode=modes[cur-1];updateTabs()}
+},{passive:true});
+
+function updateTabs(){
+  const modes=['overview','scanning','radar','keywords'];
+  document.querySelectorAll('.mode-tab').forEach((t,i)=>{
+    t.classList.toggle('active',modes[i]===currentMode);
+  });
+}
+
+// Responsive
+function resize(){
+  const wrap=document.getElementById('canvas-wrap');
+  const w=wrap.clientWidth;
+  const scale=Math.min(w/1200,1);
+  canvas.style.width=w+'px';
+  canvas.style.height=(600*scale)+'px';
+}
+window.addEventListener('resize',resize);
+resize();
+
+// Start render loop
+render();
+</script>
+</body>
+</html>
